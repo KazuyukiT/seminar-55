@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ja" xml:lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc 3.14" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>タイタニック：予測値の計算とKaggleでの評価</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    span.smallcaps{font-variant: small-caps;}
+    em, em em em, em em em em em {
+      font-style: italic;
+    }
+    em em, em em em em {
+      font-style: normal;
+    }
+    div.columns{display: flex; gap: 1.5em;}
+    div.column{flex: auto;}
+    @media screen {
+    div.columns{gap: min(4vw, 1.5em);}
+    div.column{overflow-x: auto;}
+    }
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    /* CSS for syntax highlighting */
+    html { -webkit-text-size-adjust: 100%; }
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+    @media print {
+      html {
+        color-scheme: light only;
+      }
+      html, body, pre, code {
+        background-color: transparent;
+      }
+      body, a, a:visited, blockquote {
+        color: black;
+      }
+      pre, code {
+        padding: 0;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }  </style>
+  <link rel="stylesheet" href="../materials/titanic70/style.css" />
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">タイタニック：予測値の計算とKaggleでの評価</h1>
+</header>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#予測を作り未知の乗客で確かめる"
+id="toc-予測を作り未知の乗客で確かめる">予測を作り、未知の乗客で確かめる</a>
+<ul>
+<li><a href="#準備今回のゴール"
+id="toc-準備今回のゴール">1．準備：今回のゴール</a></li>
+<li><a href="#学習時と同じ前処理をする"
+id="toc-学習時と同じ前処理をする">2．学習時と同じ前処理をする</a></li>
+<li><a href="#重回帰係数から予測値そして01へ"
+id="toc-重回帰係数から予測値そして01へ">3．重回帰：係数から予測値、そして0・1へ</a></li>
+<li><a href="#決定木生存割合と予測クラス"
+id="toc-決定木生存割合と予測クラス">4．決定木：生存割合と予測クラス</a></li>
+<li><a href="#学習データ上の正解率を確認する"
+id="toc-学習データ上の正解率を確認する">5．学習データ上の正解率を確認する</a></li>
+<li><a href="#提出csvを作り読み直して検査する"
+id="toc-提出csvを作り読み直して検査する">6．提出CSVを作り、読み直して検査する</a></li>
+<li><a href="#kaggleに提出しスコアを確認する"
+id="toc-kaggleに提出しスコアを確認する">7．Kaggleに提出し、スコアを確認する</a>
+<ul>
+<li><a href="#結果を記録する"
+id="toc-結果を記録する">結果を記録する</a></li>
+</ul></li>
+<li><a href="#エラーが出たら"
+id="toc-エラーが出たら">8．エラーが出たら</a></li>
+<li><a href="#参照資料" id="toc-参照資料">参照資料</a></li>
+</ul></li>
+</ul>
+</nav>
+<p><a href="../index.html">教材トップへ</a> · <a
+href="titanic.html">前回の演習へ</a></p>
+<h1
+id="予測を作り未知の乗客で確かめる">予測を作り、未知の乗客で確かめる</h1>
+<p><strong>続編演習｜40〜50分｜VS Code・Jupyter・uv・Python</strong></p>
+<p><a
+href="../materials/titanic-prediction/titanic_predict.ipynb">学生用ノートブックをダウンロード</a>
+／ <a
+href="../materials/titanic-prediction/titanic_predict.py">Pythonコードをダウンロード</a>
+／ <a href="../materials/titanic70/pyproject.toml">環境設定
+pyproject.toml</a></p>
+<p>ノートブックがブラウザ内で表示される場合は、リンクを右クリックして保存してください。拡張子は
+<code>.ipynb</code> のままにします。</p>
+<h2 id="準備今回のゴール">1．準備：今回のゴール</h2>
+<p>前回の<a
+href="titanic.html">タイタニック分析演習</a>に続き、test.csvの乗客を予測してKaggleで結果を確認します。目安は40〜50分です。追加のデータ分割はせず、train.csv全体で学習します。</p>
+<table>
+<thead>
+<tr>
+<th>ファイル</th>
+<th>役割</th>
+<th>正解 Survived</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>train.csv</td>
+<td>前処理の基準とモデルを学習する891人</td>
+<td>あり</td>
+</tr>
+<tr>
+<td>test.csv</td>
+<td>Kaggleに提出する予測対象418人</td>
+<td>なし</td>
+</tr>
+<tr>
+<td>gender_submission.csv</td>
+<td>提出形式の見本</td>
+<td>正解データではない</td>
+</tr>
+</tbody>
+</table>
+<p><strong>実行環境：VS Code + Jupyter + uv + Python。</strong>
+前回のtitanic70フォルダに今回のノートブックを保存し、dataフォルダにダウンロード済みのtrain.csvとtest.csvを置いてください。前回のノートブックを実行していなくても、今回のコードだけで動きます。</p>
+<p>初回だけ、前回のpyproject.tomlがあるフォルダでターミナルから
+<code>uv sync --python 3.13</code> を実行します。VS
+Codeでこのフォルダを開き、ノートブック右上のカーネルに
+<code>.venv</code>
+のPythonを選び、上からShift+Enterで実行してください。</p>
+<p>Pythonスクリプト版を使う場合は同じフォルダで
+<code>uv run python titanic_predict.py</code> を実行します。出力は
+outputs
+フォルダです。同じ設定で再実行すると同名ファイルを更新します。</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pathlib <span class="im">import</span> Path</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pandas <span class="im">as</span> pd</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> statsmodels.api <span class="im">as</span> sm</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.tree <span class="im">import</span> DecisionTreeClassifier</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.metrics <span class="im">import</span> accuracy_score</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> display</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>DATA_DIR <span class="op">=</span> Path(<span class="st">&quot;data&quot;</span>)</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>OUT_DIR <span class="op">=</span> Path(<span class="st">&quot;outputs&quot;</span>)</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>OUT_DIR.mkdir(exist_ok<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>train <span class="op">=</span> pd.read_csv(DATA_DIR <span class="op">/</span> <span class="st">&quot;train.csv&quot;</span>)</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>test <span class="op">=</span> pd.read_csv(DATA_DIR <span class="op">/</span> <span class="st">&quot;test.csv&quot;</span>)</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> <span class="bu">len</span>(train) <span class="op">==</span> <span class="dv">891</span> <span class="kw">and</span> <span class="bu">len</span>(test) <span class="op">==</span> <span class="dv">418</span>, <span class="st">&quot;Kaggle Titanicの元データを確認してください&quot;</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> <span class="st">&quot;Survived&quot;</span> <span class="kw">not</span> <span class="kw">in</span> test.columns</span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> train[<span class="st">&quot;Survived&quot;</span>].isin([<span class="dv">0</span>, <span class="dv">1</span>]).<span class="bu">all</span>()</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> <span class="bu">set</span>(train[<span class="st">&quot;Survived&quot;</span>]) <span class="op">==</span> {<span class="dv">0</span>, <span class="dv">1</span>}</span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> test[<span class="st">&quot;PassengerId&quot;</span>].notna().<span class="bu">all</span>() <span class="kw">and</span> test[<span class="st">&quot;PassengerId&quot;</span>].is_unique</span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">&quot;train:&quot;</span>, train.shape, <span class="st">&quot;test:&quot;</span>, test.shape)</span></code></pre></div>
+<h2 id="学習時と同じ前処理をする">2．学習時と同じ前処理をする</h2>
+<p>年齢・運賃の欠損は<strong>trainだけで求めた中央値</strong>で補完し、testにも同じ値を使います。testの中央値で別に補完したり、testにfitしたりしません。testには運賃の欠損もあるため、年齢だけの補完では不十分です。</p>
+<p>前回と同じ変数名を使います。<code>extra_features</code>
+を前回の仮説に合わせて変更してください。例はFamilyCountです。Childは補完後の年齢が16歳未満かどうかで作るため、欠損者の実際の年齢区分ではありません。</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>age_median <span class="op">=</span> train[<span class="st">&quot;Age&quot;</span>].median()</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>fare_median <span class="op">=</span> train[<span class="st">&quot;Fare&quot;</span>].median()</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> make_features(df):</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> df[<span class="st">&quot;Sex&quot;</span>].isin([<span class="st">&quot;female&quot;</span>, <span class="st">&quot;male&quot;</span>]).<span class="bu">all</span>()</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> df[<span class="st">&quot;Pclass&quot;</span>].isin([<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>]).<span class="bu">all</span>()</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    out <span class="op">=</span> pd.DataFrame(index<span class="op">=</span>df.index)</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;Female&quot;</span>] <span class="op">=</span> df[<span class="st">&quot;Sex&quot;</span>].<span class="bu">map</span>({<span class="st">&quot;female&quot;</span>: <span class="dv">1</span>, <span class="st">&quot;male&quot;</span>: <span class="dv">0</span>})</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;AgeFilled&quot;</span>] <span class="op">=</span> df[<span class="st">&quot;Age&quot;</span>].fillna(age_median)</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;Class2&quot;</span>] <span class="op">=</span> (df[<span class="st">&quot;Pclass&quot;</span>] <span class="op">==</span> <span class="dv">2</span>).astype(<span class="bu">int</span>)</span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;Class3&quot;</span>] <span class="op">=</span> (df[<span class="st">&quot;Pclass&quot;</span>] <span class="op">==</span> <span class="dv">3</span>).astype(<span class="bu">int</span>)</span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;Fare10&quot;</span>] <span class="op">=</span> df[<span class="st">&quot;Fare&quot;</span>].fillna(fare_median) <span class="op">/</span> <span class="dv">10</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;FamilyCount&quot;</span>] <span class="op">=</span> df[<span class="st">&quot;SibSp&quot;</span>] <span class="op">+</span> df[<span class="st">&quot;Parch&quot;</span>]</span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;Alone&quot;</span>] <span class="op">=</span> (out[<span class="st">&quot;FamilyCount&quot;</span>] <span class="op">==</span> <span class="dv">0</span>).astype(<span class="bu">int</span>)</span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;Child&quot;</span>] <span class="op">=</span> (out[<span class="st">&quot;AgeFilled&quot;</span>] <span class="op">&lt;</span> <span class="dv">16</span>).astype(<span class="bu">int</span>)</span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> out.astype(<span class="bu">float</span>)</span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a>base_features <span class="op">=</span> [<span class="st">&quot;Female&quot;</span>, <span class="st">&quot;AgeFilled&quot;</span>, <span class="st">&quot;Class2&quot;</span>, <span class="st">&quot;Class3&quot;</span>]</span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a>extra_features <span class="op">=</span> [<span class="st">&quot;FamilyCount&quot;</span>]  <span class="co"># 前回の仮説に合わせる</span></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>choices <span class="op">=</span> [<span class="st">&quot;Fare10&quot;</span>, <span class="st">&quot;FamilyCount&quot;</span>, <span class="st">&quot;Alone&quot;</span>, <span class="st">&quot;Child&quot;</span>]</span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> extra_features <span class="kw">and</span> <span class="bu">set</span>(extra_features) <span class="op">&lt;=</span> <span class="bu">set</span>(choices)</span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a>selected_features <span class="op">=</span> base_features <span class="op">+</span> extra_features</span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> <span class="bu">len</span>(<span class="bu">set</span>(selected_features)) <span class="op">==</span> <span class="bu">len</span>(selected_features)</span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>X_train <span class="op">=</span> make_features(train)[selected_features]</span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a>X_test <span class="op">=</span> make_features(test)[selected_features]</span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a>y <span class="op">=</span> train[<span class="st">&quot;Survived&quot;</span>].astype(<span class="bu">int</span>)</span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> X_train.columns.equals(X_test.columns)</span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> np.isfinite(X_train.to_numpy()).<span class="bu">all</span>()</span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> np.isfinite(X_test.to_numpy()).<span class="bu">all</span>()</span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">&quot;説明変数:&quot;</span>, selected_features)</span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">&quot;補完値:&quot;</span>, age_median, fare_median)</span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a>display(X_test.head())</span></code></pre></div>
+<h2
+id="重回帰係数から予測値そして01へ">3．重回帰：係数から予測値、そして0・1へ</h2>
+<p>前回の重回帰（線形確率モデル）をtrain全体で再現します。各乗客の予測値は「切片＋各係数×その乗客の説明変数」の合計です。例えば切片0.2、Femaleの係数0.5、Ageの係数−0.003だけの架空のモデルなら、30歳の女性は
+<code>0.2 + 0.5 × 1 − 0.003 × 30 = 0.61</code> です。</p>
+<p><code>predict</code>に渡す列は、<strong>学習時と同じ名前・同じ順序・切片あり</strong>にそろえます。生存を1、死亡を0とし、今回は事前に決めた閾値0.5以上を1にします。</p>
+<p>線形確率モデルは0未満・1超の予測値も返します。その値をそのまま確率とは読めません。提出には連続値を使わず、閾値で分類した0・1を使います。範囲外の値を0〜1に丸めても、閾値0.5での分類は変わりません。HC3は標準誤差の設定で、OLSの係数や予測値を変更しません。</p>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>X_train_ols <span class="op">=</span> sm.add_constant(X_train, has_constant<span class="op">=</span><span class="st">&quot;add&quot;</span>)</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>X_test_ols <span class="op">=</span> sm.add_constant(X_test, has_constant<span class="op">=</span><span class="st">&quot;add&quot;</span>)</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>X_test_ols <span class="op">=</span> X_test_ols[X_train_ols.columns]</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> np.linalg.matrix_rank(X_train_ols) <span class="op">==</span> X_train_ols.shape[<span class="dv">1</span>]</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>ols <span class="op">=</span> sm.OLS(y.astype(<span class="bu">float</span>), X_train_ols).fit(cov_type<span class="op">=</span><span class="st">&quot;HC3&quot;</span>)</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>ols_raw <span class="op">=</span> ols.predict(X_test_ols)</span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>THRESHOLD <span class="op">=</span> <span class="fl">0.5</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>ols_label <span class="op">=</span> (ols_raw <span class="op">&gt;=</span> THRESHOLD).astype(<span class="bu">int</span>)</span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="co"># 先頭の乗客について、掛け算の合計とpredictの結果を照合</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>contributions <span class="op">=</span> X_test_ols.iloc[<span class="dv">0</span>] <span class="op">*</span> ols.params</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>display(pd.DataFrame({<span class="st">&quot;入力&quot;</span>: X_test_ols.iloc[<span class="dv">0</span>], <span class="st">&quot;係数&quot;</span>: ols.params,</span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>                      <span class="st">&quot;予測への寄与&quot;</span>: contributions}))</span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">&quot;手計算の合計:&quot;</span>, contributions.<span class="bu">sum</span>(), <span class="st">&quot;predict:&quot;</span>, ols_raw.iloc[<span class="dv">0</span>])</span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> np.isclose(contributions.<span class="bu">sum</span>(), ols_raw.iloc[<span class="dv">0</span>])</span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">&quot;0〜1の範囲外:&quot;</span>, <span class="bu">int</span>(((ols_raw <span class="op">&lt;</span> <span class="dv">0</span>) <span class="op">|</span> (ols_raw <span class="op">&gt;</span> <span class="dv">1</span>)).<span class="bu">sum</span>()))</span></code></pre></div>
+<h2 id="決定木生存割合と予測クラス">4．決定木：生存割合と予測クラス</h2>
+<p>前回と同じ深さ2・random_state=55の木を作ります。<code>predict_proba</code>の生存列は、到達した葉にいる学習データの生存割合です。各乗客が必ずその確率で生存する、という保証ではありません。</p>
+<p>列番号を決め打ちせず、<code>classes_</code>で生存クラス1の位置を調べます。<code>predict</code>は最も割合の高いクラスを返し、0と1が同率なら先のクラス0になります。そのため、生存割合がちょうど0.5のときは「0.5以上なら1」と異なります。今回は決定木の分類には<code>predict</code>を使います。</p>
+<div class="sourceCode" id="cb4"><pre
+class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>tree <span class="op">=</span> DecisionTreeClassifier(max_depth<span class="op">=</span><span class="dv">2</span>, random_state<span class="op">=</span><span class="dv">55</span>)</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>tree.fit(X_train, y)</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>survived_column <span class="op">=</span> <span class="bu">list</span>(tree.classes_).index(<span class="dv">1</span>)</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>tree_prob <span class="op">=</span> tree.predict_proba(X_test)[:, survived_column]</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>tree_label <span class="op">=</span> tree.predict(X_test).astype(<span class="bu">int</span>)</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>preview <span class="op">=</span> pd.DataFrame({</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    <span class="st">&quot;PassengerId&quot;</span>: test[<span class="st">&quot;PassengerId&quot;</span>],</span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>    <span class="st">&quot;OLS_raw&quot;</span>: ols_raw, <span class="st">&quot;OLS_label&quot;</span>: ols_label,</span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>    <span class="st">&quot;Tree_survival_share&quot;</span>: tree_prob, <span class="st">&quot;Tree_label&quot;</span>: tree_label,</span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>})</span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>display(preview.head(<span class="dv">10</span>).<span class="bu">round</span>(<span class="dv">4</span>))</span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">&quot;2モデルの予測が異なる人数:&quot;</span>, <span class="bu">int</span>((ols_label.to_numpy() <span class="op">!=</span> tree_label).<span class="bu">sum</span>()))</span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a><span class="co"># これは確認用。Kaggleには提出しません。</span></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>preview.to_csv(OUT_DIR <span class="op">/</span> <span class="st">&quot;prediction_preview.csv&quot;</span>, index<span class="op">=</span><span class="va">False</span>)</span></code></pre></div>
+<h2
+id="学習データ上の正解率を確認する">5．学習データ上の正解率を確認する</h2>
+<p>正解率（Accuracy）＝正しく分類できた人数 ÷
+評価した人数。例えばスコア0.78は78%です（説明用の例で、今回の実測値ではありません）。</p>
+<p>下の値は、<strong>学習にも使った891人に対する正解率</strong>です。未知の乗客への予測性能を直接示す値ではありません。決定木を深くすると学習正解率が上がっても、未知のデータで改善するとは限りません。</p>
+<p>testには正解がないので、ローカルではtest正解率を計算できません。<code>gender_submission.csv</code>や別モデルの予測を正解として採点しないでください。今回は追加分割を行わず、外部評価はKaggleで確認します。厳密なモデル選択には、別途検証データや交差検証が必要です。</p>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>train_accuracy <span class="op">=</span> {</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="st">&quot;OLS&quot;</span>: accuracy_score(y, (ols.predict(X_train_ols) <span class="op">&gt;=</span> THRESHOLD).astype(<span class="bu">int</span>)),</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="st">&quot;Tree&quot;</span>: accuracy_score(y, tree.predict(X_train)),</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> name, score <span class="kw">in</span> train_accuracy.items():</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f&quot;</span><span class="sc">{</span>name<span class="sc">}</span><span class="ss"> 学習データ上の正解率: </span><span class="sc">{</span>score<span class="sc">:.4f}</span><span class="ss"> (</span><span class="sc">{</span>score<span class="sc">:.2%}</span><span class="ss">)&quot;</span>)</span></code></pre></div>
+<h2
+id="提出csvを作り読み直して検査する">6．提出CSVを作り、読み直して検査する</h2>
+<p>提出ファイルは <strong>PassengerId と Survived
+の2列、418行＋ヘッダー</strong>です。PassengerIdはtest.csvの乗客と正しく対応させます。<code>index=False</code>で保存し、行番号列を付けません。欠損・余分な列・確率の小数値が入っていないか、保存後のファイルを読み直して確認します。</p>
+<p><code>submission_ols.csv</code>と<code>submission_tree.csv</code>を別々に提出します。<code>prediction_preview.csv</code>は説明用の列を含むため提出できません。</p>
+<div class="sourceCode" id="cb6"><pre
+class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> save_submission(labels, filename):</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    labels <span class="op">=</span> np.asarray(labels)</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> labels.shape <span class="op">==</span> (<span class="bu">len</span>(test),)</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> np.isfinite(labels).<span class="bu">all</span>() <span class="kw">and</span> np.isin(labels, [<span class="dv">0</span>, <span class="dv">1</span>]).<span class="bu">all</span>()</span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>    submission <span class="op">=</span> pd.DataFrame({</span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>        <span class="st">&quot;PassengerId&quot;</span>: test[<span class="st">&quot;PassengerId&quot;</span>].to_numpy(),</span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>        <span class="st">&quot;Survived&quot;</span>: labels.astype(<span class="bu">int</span>),</span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>    })</span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>    path <span class="op">=</span> OUT_DIR <span class="op">/</span> filename</span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>    submission.to_csv(path, index<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a>    check <span class="op">=</span> pd.read_csv(path)</span>
+<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> <span class="bu">list</span>(check.columns) <span class="op">==</span> [<span class="st">&quot;PassengerId&quot;</span>, <span class="st">&quot;Survived&quot;</span>]</span>
+<span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> <span class="bu">len</span>(check) <span class="op">==</span> <span class="dv">418</span> <span class="kw">and</span> <span class="kw">not</span> check.isna().<span class="bu">any</span>().<span class="bu">any</span>()</span>
+<span id="cb6-14"><a href="#cb6-14" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> check[<span class="st">&quot;PassengerId&quot;</span>].is_unique</span>
+<span id="cb6-15"><a href="#cb6-15" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> np.array_equal(check[<span class="st">&quot;PassengerId&quot;</span>], test[<span class="st">&quot;PassengerId&quot;</span>])</span>
+<span id="cb6-16"><a href="#cb6-16" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> check[<span class="st">&quot;Survived&quot;</span>].isin([<span class="dv">0</span>, <span class="dv">1</span>]).<span class="bu">all</span>()</span>
+<span id="cb6-17"><a href="#cb6-17" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> pd.api.types.is_integer_dtype(check[<span class="st">&quot;Survived&quot;</span>])</span>
+<span id="cb6-18"><a href="#cb6-18" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="st">&quot;提出ファイル:&quot;</span>, path.resolve())</span>
+<span id="cb6-19"><a href="#cb6-19" aria-hidden="true" tabindex="-1"></a>    display(check.head())</span>
+<span id="cb6-20"><a href="#cb6-20" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> path</span>
+<span id="cb6-21"><a href="#cb6-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-22"><a href="#cb6-22" aria-hidden="true" tabindex="-1"></a>ols_path <span class="op">=</span> save_submission(ols_label, <span class="st">&quot;submission_ols.csv&quot;</span>)</span>
+<span id="cb6-23"><a href="#cb6-23" aria-hidden="true" tabindex="-1"></a>tree_path <span class="op">=</span> save_submission(tree_label, <span class="st">&quot;submission_tree.csv&quot;</span>)</span></code></pre></div>
+<h2
+id="kaggleに提出しスコアを確認する">7．Kaggleに提出し、スコアを確認する</h2>
+<ol type="1">
+<li><a
+href="https://www.kaggle.com/competitions/titanic">Titanicコンペ</a>にログインします。初回は参加・ルールへの同意を済ませます。</li>
+<li><strong>Submit
+Predictions</strong>（予測を提出）を開きます。画面構成や表記が変わっている場合は、提出画面を探してください。</li>
+<li><code>outputs/submission_ols.csv</code>を選び、説明欄に「OLS /
+FamilyCount / threshold
+0.5」のようにモデルと設定を書いて送信します。追加変数名は自分の設定に合わせます。</li>
+<li>処理完了を待ち、<strong>Submissions</strong>（提出履歴）で該当ファイルのスコアを確認します。処理中やエラーの状態をスコア0と解釈しません。</li>
+<li><code>submission_tree.csv</code>も同様に提出します。説明には「Tree /
+FamilyCount / max_depth 2 / seed 55」などと記録します。</li>
+<li>提出履歴の<strong>各提出のスコア</strong>を比較します。Leaderboardに出る自己ベストや順位だけでは、直近の提出結果を区別できません。提出回数上限はその時点の画面表示に従ってください。</li>
+</ol>
+<p>Kaggleは非公開の正解と予測を照合してAccuracyを返します。Kaggleに提出するのは作成したCSVです。PythonやノートブックをKaggle上で実行し直す必要はありません。</p>
+<h3 id="結果を記録する">結果を記録する</h3>
+<p>以下をノートブックのMarkdownセルに記入してください。スコアはKaggle画面の実測値を転記します。この教材にKaggleでの実測スコアは記載していません。</p>
+<table>
+<thead>
+<tr>
+<th>モデル</th>
+<th>追加変数・設定</th>
+<th>学習正解率</th>
+<th>Kaggleスコア</th>
+<th>提出日時・ファイル</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>重回帰</td>
+<td>閾値0.5、追加変数：</td>
+<td>記入</td>
+<td>記入</td>
+<td>記入</td>
+</tr>
+<tr>
+<td>決定木</td>
+<td>深さ2、追加変数：</td>
+<td>記入</td>
+<td>記入</td>
+<td>記入</td>
+</tr>
+</tbody>
+</table>
+<p><strong>考察する問い</strong></p>
+<ul>
+<li>最初の乗客の回帰予測値は、どの変数の寄与で大きく変わっていますか。</li>
+<li>2モデルの予測が異なる乗客を1人選び、予測値・生存割合・分類を書いてください。</li>
+<li>学習正解率とKaggleスコアの大小関係はどうなりましたか。違う乗客集団を評価している点も踏まえて説明してください。</li>
+<li>Kaggleで高いスコアが出たことは、最初の仮説の因果関係を証明しますか。</li>
+</ul>
+<p><strong>スコアの読み方：</strong>
+小さな差だけでモデルの優劣を断定しないこと。Kaggleのスコアを見ながら変数や閾値を何度も調整すると、その評価データに合わせすぎる可能性があります。変更理由を先に記録し、1回に1つだけ変えて比較しましょう。今回は自動提出や大量のパラメータ探索は行いません。</p>
+<h2 id="エラーが出たら">8．エラーが出たら</h2>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>症状</th>
+<th>確認・対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ModuleNotFoundError</td>
+<td><code>uv sync --python 3.13</code>を実行し、VS
+Codeのカーネルをそのフォルダの.venvに変更</td>
+</tr>
+<tr>
+<td>data/train.csv が見つからない</td>
+<td>VS Codeで開いたフォルダとdataフォルダの位置を確認</td>
+</tr>
+<tr>
+<td>NameError</td>
+<td>ノートブックを先頭から実行。設定変更後も関連セルを再実行</td>
+</tr>
+<tr>
+<td>NaNや欠損のエラー</td>
+<td>train由来の中央値でtestのAgeとFareも補完したか確認</td>
+</tr>
+<tr>
+<td>shapes not aligned／特徴量の不一致</td>
+<td>trainとtestの説明変数名・順序・切片をそろえる</td>
+</tr>
+<tr>
+<td>列数・行数の提出エラー</td>
+<td>提出CSVが2列418行か、index=Falseか確認。previewを選んでいないか確認</td>
+</tr>
+<tr>
+<td>正解率を計算できない</td>
+<td>testには正解がない。Kaggle提出後に確認</td>
+</tr>
+<tr>
+<td>提出後のスコアがまだない</td>
+<td>提出履歴で処理状態を確認。失敗時はエラーメッセージを読む</td>
+</tr>
+</tbody>
+</table>
+<h2 id="参照資料">参照資料</h2>
+<ul>
+<li><a href="https://www.kaggle.com/competitions/titanic">Kaggle
+Titanic：概要・評価・提出形式</a>（確認日：2026年12月9日）</li>
+<li><a
+href="https://www.statsmodels.org/stable/generated/statsmodels.regression.linear_model.RegressionResults.predict.html">statsmodels：predict</a></li>
+<li><a
+href="https://scikit-learn.org/stable/modules/generated/sklearn.tree.DecisionTreeClassifier.html">scikit-learn：DecisionTreeClassifier</a></li>
+</ul>
+</body>
+</html>
