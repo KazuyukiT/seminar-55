@@ -22,7 +22,19 @@ assert test["PassengerId"].notna().all() and test["PassengerId"].is_unique
 print("train:", train.shape, "test:", test.shape)
 
 
+# "family": 単独乗船者中央値＋家族候補を使った年齢補完
+# "median": 前回と同じ全体中央値（比較用）
+AGE_IMPUTATION = "family"
 age_median = train["Age"].median()
+if AGE_IMPUTATION == "family":
+    from titanic_age import prepare_ages
+    age_audit, family_edges = prepare_ages(train, test)
+    age_by_id = age_audit.set_index("PassengerId")["AgeFilled"]
+    age_audit.to_csv(OUT_DIR / "age_imputation_audit.csv", index=False)
+    family_edges.to_csv(OUT_DIR / "family_edges.csv", index=False)
+    display(age_audit["AgeMethod"].value_counts())
+elif AGE_IMPUTATION != "median":
+    raise ValueError("AGE_IMPUTATIONはfamilyまたはmedianを指定してください")
 fare_median = train["Fare"].median()
 
 # trainで乗船港別の人数を集計（欠損港は集計しない）
@@ -35,7 +47,10 @@ def make_features(df):
     assert df["Pclass"].isin([1, 2, 3]).all()
     out = pd.DataFrame(index=df.index)
     out["Female"] = df["Sex"].map({"female": 1, "male": 0})
-    out["AgeFilled"] = df["Age"].fillna(age_median)
+    if AGE_IMPUTATION == "family":
+        out["AgeFilled"] = df["PassengerId"].map(age_by_id)
+    else:
+        out["AgeFilled"] = df["Age"].fillna(age_median)
     out["Class2"] = (df["Pclass"] == 2).astype(int)
     out["Class3"] = (df["Pclass"] == 3).astype(int)
     out["Fare10"] = df["Fare"].fillna(fare_median) / 10
@@ -58,7 +73,7 @@ assert X_train.columns.equals(X_test.columns)
 assert np.isfinite(X_train.to_numpy()).all()
 assert np.isfinite(X_test.to_numpy()).all()
 print("説明変数:", selected_features)
-print("補完値:", age_median, fare_median)
+print("年齢補完方法:", AGE_IMPUTATION, "運賃の補完値:", fare_median)
 display(X_test.head())
 
 

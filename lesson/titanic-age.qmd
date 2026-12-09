@@ -1,0 +1,151 @@
+---
+title: "タイタニック：家族候補を使った年齢補完"
+lang: ja
+---
+
+[予測・Kaggle提出教材へ](titanic-prediction.html)
+
+[年齢補完ノートブック](../materials/titanic-age/titanic_age_exercise.ipynb){download="titanic_age_exercise.ipynb"} ／ [必須：年齢補完モジュール](../materials/titanic-age/titanic_age.py){download="titanic_age.py"} ／ [検証結果CSV](../materials/titanic-age/age_validation_summary.csv){download="age_validation_summary.csv"}
+
+## 1．単独乗船と家族候補を使った年齢補完
+この発展演習では、欠損年齢を次の順に補完します。生存予測用のtrain/testは変更しません。**年齢補完の検証だけ**、trainの既知年齢を5分割して隠します。
+
+1. `SibSp + Parch == 0`ならAlone。同じAloneの既知年齢の中央値で補完。
+2. Aloneでなければ、姓名・客室・チケット・乗船港・クラスを使って家族候補IDを作成。
+3. 家族内に既知年齢があれば、敬称などによる基準年齢からのずれを利用して予測。
+4. 家族を特定できない場合・家族全員の年齢が不明の場合は、敬称・性別・クラスの基準年齢で補完。
+
+**準備：** このノートブックと `titanic_age.py` を前回のtitanic70フォルダに保存します。`data/train.csv`と`data/test.csv`、前回のpyproject.tomlを使います。VS Codeでtitanic70フォルダを開き、Jupyterのカーネルをその.venvに指定してください。
+
+### Aloneに関する確認
+Aloneは「記録上、同乗する兄弟姉妹・配偶者・親・子がいない」の意味であり、同行者が一切いないことや成人であることを保証しません。trainの既知年齢では404人中6人（約1.5%）が16歳未満でした。欠損者でも同じ割合とは限りません。子どもの可能性を0に固定する処理は行いません。
+
+
+```python
+from pathlib import Path
+import numpy as np
+import pandas as pd
+from IPython.display import display
+from titanic_age import family_candidates, validate_imputation, prepare_ages
+
+train = pd.read_csv("data/train.csv")
+test = pd.read_csv("data/test.csv")
+OUT = Path("outputs")
+OUT.mkdir(exist_ok=True)
+known_alone = train.loc[(train["SibSp"] + train["Parch"]).eq(0), "Age"].dropna()
+print("単独乗船者：既知年齢数", len(known_alone), "16歳未満", int((known_alone < 16).sum()))
+print("単独乗船者の年齢中央値:", known_alone.median())
+```
+
+## 2．家族候補の判定とID
+姓はNameのカンマより前を正規化して使います。年齢やSurvivedは家族判定に使いません。
+
+**両者がAloneでなく、客室クラスと既知の乗船港が一致**することを前提に、以下のいずれかを満たす2人を結びます。
+
+|一致する属性|判定根拠|
+|姓＋チケット番号|同姓で同じチケットの家族候補|
+|姓＋少なくとも1つの客室番号|同姓で同室の家族候補|
+|チケット番号＋少なくとも1つの客室番号|姓の異なる家族も拾うための候補|
+
+姓・乗船港の一致だけでは家族としません。欠損同士の一致も根拠にしません。`F G73`など解釈の必要な表記は、この簡易版では客室照合に使いません。`C23 C25 C27`のように客室番号が明確に並ぶ場合は、番号の集合として扱います。
+
+結びついた人々をグループにし、最小PassengerIdから`F0002`のようなIDを作ります。ただし、連鎖してできたグループの人数が、どれか1人の`SibSp + Parch + 1`を超えた場合は、グループ全体を`ambiguous_size`として採用しません。家族が別のチケット・別室・別港に分かれる場合などは取りこぼします。
+
+これは**家族らしさの判定ルールであり、確認済みの血縁関係でも、確率の推定値でもありません**。同じチケット・部屋の友人などを誤って結ぶ可能性は残ります。`family_edges.csv`に判定根拠と採用状況を保存します。
+
+### trainとtestの取り扱い
+家族IDの照合に限り、trainとtestの属性を合わせて使います（この固定された乗客名簿に対する処理）。年齢補完の中央値・基準年齢・家族の既知年齢には、**trainの観測年齢だけ**を使用します。testの観測年齢は元の値のまま保持しますが、他の人の年齢を予測する材料にはしません。Survivedはどの段階でも参照しません。
+
+
+```python
+families, edges = family_candidates(train, test)
+print("家族候補のグループ数:", families["FamilyID"].nunique())
+display(families["FamilyStatus"].value_counts())
+display(families.loc[families["FamilyID"].notna(),
+    ["PassengerId", "Name", "Pclass", "Embarked", "FamilySize", "FamilyID"]].head(20))
+edges.to_csv(OUT / "family_edges.csv", index=False)
+```
+
+## 3．親子の年齢をそのまま平均しない
+まず、敬称（Title）・性別・客室クラスごとに既知年齢の中央値を作り、乗客の**基準年齢**とします。各集計に5人以上の観測がない場合は、敬称＋性別 → 性別 → 全体の順に戻ります。Masterは少年の手がかりになりますが、Missには成人も含まれ、敬称だけで親子関係は確定できません。
+
+家族メンバーjの「観測年齢 − j自身の基準年齢」を平均し、欠損者i自身の基準年齢を補正します。
+
+```text
+補完年齢_i = 基準年齢_i + n / (n + 2) × 家族の年齢差の平均
+年齢差_j   = 観測年齢_j − 基準年齢_j
+n          = 参照できる家族メンバーの人数
+```
+
+例えば、家族の少年が8歳・少年の基準が5歳、年齢不明の成人女性の基準が35歳なら、既知メンバーが1人の場合、`35 + 1/3 × (8 − 5) = 36歳`とします。**これは計算方法を説明する架空の例です。** 親の年齢を子の8歳で直接埋めることはありません。
+
+係数`n / (n + 2)`は、少数の家族だけで大きく補正しすぎないための固定ルールです。家族に共通の「基準からの年齢差」があるという仮定に基づくヒューリスティックで、実際の親子関係や年齢差を特定するモデルではありません。予測は0〜100歳の範囲に制限します。
+
+**補完した年齢を次の補完の材料にはしません。** 同じ家族で複数人が欠損していても、参照するのは元から観測されたtrainの年齢だけです。既知の年齢は変更しません。家族情報が使えないときは基準年齢に戻し、Aloneなら単独乗船者の中央値を優先します。
+
+
+```python
+enriched, edges = prepare_ages(train, test)
+columns = ["PassengerId", "FamilyID", "FamilyStatus", "Alone", "Title",
+           "Age", "AgeFilled", "AgeImputed", "AgeMethod", "AgeDonorIDs"]
+display(enriched.loc[enriched["AgeImputed"].eq(1), columns].head(20))
+display(enriched["AgeMethod"].value_counts())
+enriched[columns].to_csv(OUT / "age_imputation_audit.csv", index=False)
+
+# 既知年齢は保持し、すべての乗客に数値が入ることを確認
+known = enriched["Age"].notna()
+assert np.array_equal(enriched.loc[known, "Age"], enriched.loc[known, "AgeFilled"])
+assert enriched["AgeFilled"].notna().all()
+```
+
+## 4．精度検証：分かっている年齢を隠す
+trainで年齢が観測されている714人を5分割し、毎回約20%の年齢を欠損にして予測します（乱数seed=55）。各人は1回ずつ評価対象になります。**中央値・基準年齢・家族内の年齢差は、隠した後にすべて計算し直します。** 隠した本人の年齢や、同時に隠した家族の年齢を使ってはいけません。
+
+|方法名|方法|
+|---|---|
+|global|全体中央値|
+|alone|Aloneだけ単独乗船者中央値、その他は全体中央値|
+|title|Alone中央値＋非Aloneは敬称・性別・クラスの基準年齢|
+|family|titleに家族内の年齢差による補正を加える|
+
+MAEは平均絶対誤差（歳）、RMSEは二乗平均平方根誤差（歳）で、どちらも小さいほど良好です。全体だけでなく、Alone・非Alone・16歳未満・家族候補に分けた結果も出力します。
+
+### 実行結果（標準Kaggleデータ、seed=55）
+
+|方法|MAE（歳）|RMSE（歳）|
+|---|---:|---:|
+|global|11.25|14.61|
+|alone|11.23|14.42|
+|title|9.40|12.39|
+|family|9.35|12.33|
+
+**この検証での改善の大部分は敬称などの情報によるものです。** 家族補正の上乗せはMAEで約0.04歳と小さく、統計的な優位性を確認したものではありません。単独乗船者中央値だけの改善も小さい結果でした。
+
+本番の欠損263人（train177人＋test86人）のうち、家族の観測年齢で補正できたのは8人でした。200人はAlone中央値、55人は基準年齢に戻っています。元の欠損は家族全員に生じる場合もあり、ランダムに隠した年齢より難しい可能性があります。
+
+これは**観測された年齢をランダムに隠す検証**です。元から年齢不詳の人でも同じ誤差になる保証はなく、生存予測のKaggleスコア向上を示すものでもありません。検証結果を見て何度もルールを調整すると過適合するので、方法変更時は検証条件と変更理由を記録してください。
+
+
+```python
+summary, detail = validate_imputation(train, families, seed=55)
+display(summary.round(3))
+summary.to_csv(OUT / "age_validation_summary.csv", index=False)
+detail.to_csv(OUT / "age_validation_detail.csv", index=False)
+```
+
+## 5．生存予測コードで使う
+更新した[予測・Kaggle提出教材](titanic-prediction.html)では、`AGE_IMPUTATION = "family"`を既定としています。同じフォルダに`titanic_age.py`も置いてから、予測ノートブックを先頭から実行してください。以前の補完に戻すときは`AGE_IMPUTATION = "median"`とします。
+
+`AgeFilled`だけでなく、補完後の年齢から作る`Child`も変化します。`FamilyID`はグループを識別するラベルであり、番号の大小に意味がないため、そのまま回帰の説明変数には入れません。`AgeImputed`と`AgeMethod`は監査CSVに残します。
+
+### 演習
+- 家族候補を1組選び、結び付けの根拠を確認してください。
+- `family_adjusted`となった乗客を1人選び、`AgeDonorIDs`の観測年齢と基準年齢から補完値を再計算してください。
+- titleとfamilyの差から、家族情報がどの程度寄与したと言えますか。
+- 年齢が家族全員で欠損する場合、この方法で何ができ、何ができませんか。
+
+### 参考
+- [Kaggle Titanic：データの定義](https://www.kaggle.com/competitions/titanic/data)
+- [scikit-learn：欠損値の補完](https://scikit-learn.org/stable/modules/impute.html)
+
+家族判定ルールと年齢差の補正式はこの演習用に設計したもので、上記資料が同じアルゴリズムを推奨しているという意味ではありません。

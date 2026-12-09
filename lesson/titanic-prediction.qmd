@@ -52,7 +52,11 @@ print("train:", train.shape, "test:", test.shape)
 ```
 
 ## 2．学習時と同じ前処理をする
-年齢・運賃の欠損は**trainだけで求めた中央値**で補完し、testにも同じ値を使います。testの中央値で別に補完したり、testにfitしたりしません。testには運賃の欠損もあるため、年齢だけの補完では不十分です。
+年齢は、Aloneならtrainの単独乗船者中央値、それ以外は敬称・性別・クラスの基準年齢と家族候補の観測年齢を使って補完します。家族候補は姓・チケット・客室・乗船港などから作り、確認できない場合は基準年齢に戻ります。[家族候補の判定・年齢補完の仕組みと検証](titanic-age.html)を参照してください。
+
+**追加ファイルが必要です：** [titanic_age.pyをダウンロード](../materials/titanic-age/titanic_age.py){download="titanic_age.py"}して、このノートブックや予測スクリプトと同じtitanic70フォルダに置きます。`AGE_IMPUTATION = "family"`が新方式、`"median"`が以前の全体中央値補完です。
+
+家族IDを照合する属性はtrainとtestを合わせて使いますが、補完の基準・家族の年齢にはtrainの観測年齢だけを使います。testの観測年齢は保持します。運賃の欠損は従来どおりtrainの中央値で補完します。
 
 前回と同じ変数名を使います。`extra_features` を前回の仮説に合わせて変更してください。例はFamilyCountです。Childは補完後の年齢が16歳未満かどうかで作るため、欠損者の実際の年齢区分ではありません。
 
@@ -68,7 +72,19 @@ print("train:", train.shape, "test:", test.shape)
 **仮説の例：** 多くの乗客が乗った港の乗客ほど、生存しにくかったのではないか。OLS係数は、他の説明変数が同じ場合の「港別人数が1人多いときの予測値の差」です。ただし人数は港ごとに一定で、港の違いを人数に置き換えた変数でもあります。人数の因果効果とは解釈できません。また、港ダミーとは異なり、OLSでは人数に対する直線的な関係を仮定します。
 
 ```python
+# "family": 単独乗船者中央値＋家族候補を使った年齢補完
+# "median": 前回と同じ全体中央値（比較用）
+AGE_IMPUTATION = "family"
 age_median = train["Age"].median()
+if AGE_IMPUTATION == "family":
+    from titanic_age import prepare_ages
+    age_audit, family_edges = prepare_ages(train, test)
+    age_by_id = age_audit.set_index("PassengerId")["AgeFilled"]
+    age_audit.to_csv(OUT_DIR / "age_imputation_audit.csv", index=False)
+    family_edges.to_csv(OUT_DIR / "family_edges.csv", index=False)
+    display(age_audit["AgeMethod"].value_counts())
+elif AGE_IMPUTATION != "median":
+    raise ValueError("AGE_IMPUTATIONはfamilyまたはmedianを指定してください")
 fare_median = train["Fare"].median()
 
 # trainで乗船港別の人数を集計（欠損港は集計しない）
@@ -81,7 +97,10 @@ def make_features(df):
     assert df["Pclass"].isin([1, 2, 3]).all()
     out = pd.DataFrame(index=df.index)
     out["Female"] = df["Sex"].map({"female": 1, "male": 0})
-    out["AgeFilled"] = df["Age"].fillna(age_median)
+    if AGE_IMPUTATION == "family":
+        out["AgeFilled"] = df["PassengerId"].map(age_by_id)
+    else:
+        out["AgeFilled"] = df["Age"].fillna(age_median)
     out["Class2"] = (df["Pclass"] == 2).astype(int)
     out["Class3"] = (df["Pclass"] == 3).astype(int)
     out["Fare10"] = df["Fare"].fillna(fare_median) / 10
@@ -104,7 +123,7 @@ assert X_train.columns.equals(X_test.columns)
 assert np.isfinite(X_train.to_numpy()).all()
 assert np.isfinite(X_test.to_numpy()).all()
 print("説明変数:", selected_features)
-print("補完値:", age_median, fare_median)
+print("年齢補完方法:", AGE_IMPUTATION, "運賃の補完値:", fare_median)
 display(X_test.head())
 ```
 

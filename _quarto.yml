@@ -15,6 +15,7 @@ book:
     - lesson/python-basics.qmd
     - lesson/titanic.qmd
     - lesson/titanic-prediction.qmd
+    - lesson/titanic-age.qmd
   search: true
   downloads: [pdf]
 lang: ja
