@@ -14,6 +14,7 @@ book:
     - lesson/environment-setup.qmd
     - lesson/python-basics.qmd
     - lesson/titanic.qmd
+    - lesson/titanic-prediction.qmd
   search: true
   downloads: [pdf]
 lang: ja
