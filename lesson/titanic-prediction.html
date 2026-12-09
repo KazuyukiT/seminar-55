@@ -230,7 +230,12 @@ class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a hr
 <span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> test[<span class="st">&quot;PassengerId&quot;</span>].notna().<span class="bu">all</span>() <span class="kw">and</span> test[<span class="st">&quot;PassengerId&quot;</span>].is_unique</span>
 <span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">&quot;train:&quot;</span>, train.shape, <span class="st">&quot;test:&quot;</span>, test.shape)</span></code></pre></div>
 <h2 id="学習時と同じ前処理をする">2．学習時と同じ前処理をする</h2>
-<p>年齢・運賃の欠損は<strong>trainだけで求めた中央値</strong>で補完し、testにも同じ値を使います。testの中央値で別に補完したり、testにfitしたりしません。testには運賃の欠損もあるため、年齢だけの補完では不十分です。</p>
+<p>年齢は、Aloneならtrainの単独乗船者中央値、それ以外は敬称・性別・クラスの基準年齢と家族候補の観測年齢を使って補完します。家族候補は姓・チケット・客室・乗船港などから作り、確認できない場合は基準年齢に戻ります。<a
+href="titanic-age.html">家族候補の判定・年齢補完の仕組みと検証</a>を参照してください。</p>
+<p><strong>追加ファイルが必要です：</strong> <a
+href="../materials/titanic-age/titanic_age.py"
+download="titanic_age.py">titanic_age.pyをダウンロード</a>して、このノートブックや予測スクリプトと同じtitanic70フォルダに置きます。<code>AGE_IMPUTATION = "family"</code>が新方式、<code>"median"</code>が以前の全体中央値補完です。</p>
+<p>家族IDを照合する属性はtrainとtestを合わせて使いますが、補完の基準・家族の年齢にはtrainの観測年齢だけを使います。testの観測年齢は保持します。運賃の欠損は従来どおりtrainの中央値で補完します。</p>
 <p>前回と同じ変数名を使います。<code>extra_features</code>
 を前回の仮説に合わせて変更してください。例はFamilyCountです。Childは補完後の年齢が16歳未満かどうかで作るため、欠損者の実際の年齢区分ではありません。</p>
 <h3
@@ -241,44 +246,59 @@ id="追加候補同じ乗船港から乗った人数embarkedcount">追加候補�
 <p><strong>仮説の例：</strong>
 多くの乗客が乗った港の乗客ほど、生存しにくかったのではないか。OLS係数は、他の説明変数が同じ場合の「港別人数が1人多いときの予測値の差」です。ただし人数は港ごとに一定で、港の違いを人数に置き換えた変数でもあります。人数の因果効果とは解釈できません。また、港ダミーとは異なり、OLSでは人数に対する直線的な関係を仮定します。</p>
 <div class="sourceCode" id="cb2"><pre
-class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>age_median <span class="op">=</span> train[<span class="st">&quot;Age&quot;</span>].median()</span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>fare_median <span class="op">=</span> train[<span class="st">&quot;Fare&quot;</span>].median()</span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="co"># trainで乗船港別の人数を集計（欠損港は集計しない）</span></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>embarked_counts <span class="op">=</span> train[<span class="st">&quot;Embarked&quot;</span>].value_counts(dropna<span class="op">=</span><span class="va">True</span>)</span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>display(embarked_counts.rename_axis(<span class="st">&quot;Embarked&quot;</span>).rename(<span class="st">&quot;EmbarkedCount&quot;</span>).to_frame())</span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> make_features(df):</span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> df[<span class="st">&quot;Sex&quot;</span>].isin([<span class="st">&quot;female&quot;</span>, <span class="st">&quot;male&quot;</span>]).<span class="bu">all</span>()</span>
-<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> df[<span class="st">&quot;Pclass&quot;</span>].isin([<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>]).<span class="bu">all</span>()</span>
-<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    out <span class="op">=</span> pd.DataFrame(index<span class="op">=</span>df.index)</span>
-<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;Female&quot;</span>] <span class="op">=</span> df[<span class="st">&quot;Sex&quot;</span>].<span class="bu">map</span>({<span class="st">&quot;female&quot;</span>: <span class="dv">1</span>, <span class="st">&quot;male&quot;</span>: <span class="dv">0</span>})</span>
-<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;AgeFilled&quot;</span>] <span class="op">=</span> df[<span class="st">&quot;Age&quot;</span>].fillna(age_median)</span>
-<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;Class2&quot;</span>] <span class="op">=</span> (df[<span class="st">&quot;Pclass&quot;</span>] <span class="op">==</span> <span class="dv">2</span>).astype(<span class="bu">int</span>)</span>
-<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;Class3&quot;</span>] <span class="op">=</span> (df[<span class="st">&quot;Pclass&quot;</span>] <span class="op">==</span> <span class="dv">3</span>).astype(<span class="bu">int</span>)</span>
-<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;Fare10&quot;</span>] <span class="op">=</span> df[<span class="st">&quot;Fare&quot;</span>].fillna(fare_median) <span class="op">/</span> <span class="dv">10</span></span>
-<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;FamilyCount&quot;</span>] <span class="op">=</span> df[<span class="st">&quot;SibSp&quot;</span>] <span class="op">+</span> df[<span class="st">&quot;Parch&quot;</span>]</span>
-<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;Alone&quot;</span>] <span class="op">=</span> (out[<span class="st">&quot;FamilyCount&quot;</span>] <span class="op">==</span> <span class="dv">0</span>).astype(<span class="bu">int</span>)</span>
-<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;Child&quot;</span>] <span class="op">=</span> (out[<span class="st">&quot;AgeFilled&quot;</span>] <span class="op">&lt;</span> <span class="dv">16</span>).astype(<span class="bu">int</span>)</span>
-<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;EmbarkedCount&quot;</span>] <span class="op">=</span> df[<span class="st">&quot;Embarked&quot;</span>].<span class="bu">map</span>(embarked_counts).fillna(<span class="dv">0</span>)</span>
-<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> out.astype(<span class="bu">float</span>)</span>
-<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>base_features <span class="op">=</span> [<span class="st">&quot;Female&quot;</span>, <span class="st">&quot;AgeFilled&quot;</span>, <span class="st">&quot;Class2&quot;</span>, <span class="st">&quot;Class3&quot;</span>]</span>
-<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a>extra_features <span class="op">=</span> [<span class="st">&quot;FamilyCount&quot;</span>]  <span class="co"># 前回の仮説に合わせる</span></span>
-<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a>choices <span class="op">=</span> [<span class="st">&quot;Fare10&quot;</span>, <span class="st">&quot;FamilyCount&quot;</span>, <span class="st">&quot;Alone&quot;</span>, <span class="st">&quot;Child&quot;</span>, <span class="st">&quot;EmbarkedCount&quot;</span>]</span>
-<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> extra_features <span class="kw">and</span> <span class="bu">set</span>(extra_features) <span class="op">&lt;=</span> <span class="bu">set</span>(choices)</span>
-<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a>selected_features <span class="op">=</span> base_features <span class="op">+</span> extra_features</span>
-<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> <span class="bu">len</span>(<span class="bu">set</span>(selected_features)) <span class="op">==</span> <span class="bu">len</span>(selected_features)</span>
-<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a>X_train <span class="op">=</span> make_features(train)[selected_features]</span>
-<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a>X_test <span class="op">=</span> make_features(test)[selected_features]</span>
-<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a>y <span class="op">=</span> train[<span class="st">&quot;Survived&quot;</span>].astype(<span class="bu">int</span>)</span>
-<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> X_train.columns.equals(X_test.columns)</span>
-<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> np.isfinite(X_train.to_numpy()).<span class="bu">all</span>()</span>
-<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> np.isfinite(X_test.to_numpy()).<span class="bu">all</span>()</span>
-<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">&quot;説明変数:&quot;</span>, selected_features)</span>
-<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">&quot;補完値:&quot;</span>, age_median, fare_median)</span>
-<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a>display(X_test.head())</span></code></pre></div>
+class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># &quot;family&quot;: 単独乗船者中央値＋家族候補を使った年齢補完</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co"># &quot;median&quot;: 前回と同じ全体中央値（比較用）</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>AGE_IMPUTATION <span class="op">=</span> <span class="st">&quot;family&quot;</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>age_median <span class="op">=</span> train[<span class="st">&quot;Age&quot;</span>].median()</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> AGE_IMPUTATION <span class="op">==</span> <span class="st">&quot;family&quot;</span>:</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    <span class="im">from</span> titanic_age <span class="im">import</span> prepare_ages</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    age_audit, family_edges <span class="op">=</span> prepare_ages(train, test)</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    age_by_id <span class="op">=</span> age_audit.set_index(<span class="st">&quot;PassengerId&quot;</span>)[<span class="st">&quot;AgeFilled&quot;</span>]</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    age_audit.to_csv(OUT_DIR <span class="op">/</span> <span class="st">&quot;age_imputation_audit.csv&quot;</span>, index<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    family_edges.to_csv(OUT_DIR <span class="op">/</span> <span class="st">&quot;family_edges.csv&quot;</span>, index<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>    display(age_audit[<span class="st">&quot;AgeMethod&quot;</span>].value_counts())</span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="cf">elif</span> AGE_IMPUTATION <span class="op">!=</span> <span class="st">&quot;median&quot;</span>:</span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    <span class="cf">raise</span> <span class="pp">ValueError</span>(<span class="st">&quot;AGE_IMPUTATIONはfamilyまたはmedianを指定してください&quot;</span>)</span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>fare_median <span class="op">=</span> train[<span class="st">&quot;Fare&quot;</span>].median()</span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="co"># trainで乗船港別の人数を集計（欠損港は集計しない）</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a>embarked_counts <span class="op">=</span> train[<span class="st">&quot;Embarked&quot;</span>].value_counts(dropna<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a>display(embarked_counts.rename_axis(<span class="st">&quot;Embarked&quot;</span>).rename(<span class="st">&quot;EmbarkedCount&quot;</span>).to_frame())</span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> make_features(df):</span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> df[<span class="st">&quot;Sex&quot;</span>].isin([<span class="st">&quot;female&quot;</span>, <span class="st">&quot;male&quot;</span>]).<span class="bu">all</span>()</span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> df[<span class="st">&quot;Pclass&quot;</span>].isin([<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>]).<span class="bu">all</span>()</span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>    out <span class="op">=</span> pd.DataFrame(index<span class="op">=</span>df.index)</span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;Female&quot;</span>] <span class="op">=</span> df[<span class="st">&quot;Sex&quot;</span>].<span class="bu">map</span>({<span class="st">&quot;female&quot;</span>: <span class="dv">1</span>, <span class="st">&quot;male&quot;</span>: <span class="dv">0</span>})</span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> AGE_IMPUTATION <span class="op">==</span> <span class="st">&quot;family&quot;</span>:</span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a>        out[<span class="st">&quot;AgeFilled&quot;</span>] <span class="op">=</span> df[<span class="st">&quot;PassengerId&quot;</span>].<span class="bu">map</span>(age_by_id)</span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a>    <span class="cf">else</span>:</span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a>        out[<span class="st">&quot;AgeFilled&quot;</span>] <span class="op">=</span> df[<span class="st">&quot;Age&quot;</span>].fillna(age_median)</span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;Class2&quot;</span>] <span class="op">=</span> (df[<span class="st">&quot;Pclass&quot;</span>] <span class="op">==</span> <span class="dv">2</span>).astype(<span class="bu">int</span>)</span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;Class3&quot;</span>] <span class="op">=</span> (df[<span class="st">&quot;Pclass&quot;</span>] <span class="op">==</span> <span class="dv">3</span>).astype(<span class="bu">int</span>)</span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;Fare10&quot;</span>] <span class="op">=</span> df[<span class="st">&quot;Fare&quot;</span>].fillna(fare_median) <span class="op">/</span> <span class="dv">10</span></span>
+<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;FamilyCount&quot;</span>] <span class="op">=</span> df[<span class="st">&quot;SibSp&quot;</span>] <span class="op">+</span> df[<span class="st">&quot;Parch&quot;</span>]</span>
+<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;Alone&quot;</span>] <span class="op">=</span> (out[<span class="st">&quot;FamilyCount&quot;</span>] <span class="op">==</span> <span class="dv">0</span>).astype(<span class="bu">int</span>)</span>
+<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;Child&quot;</span>] <span class="op">=</span> (out[<span class="st">&quot;AgeFilled&quot;</span>] <span class="op">&lt;</span> <span class="dv">16</span>).astype(<span class="bu">int</span>)</span>
+<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a>    out[<span class="st">&quot;EmbarkedCount&quot;</span>] <span class="op">=</span> df[<span class="st">&quot;Embarked&quot;</span>].<span class="bu">map</span>(embarked_counts).fillna(<span class="dv">0</span>)</span>
+<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> out.astype(<span class="bu">float</span>)</span>
+<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a>base_features <span class="op">=</span> [<span class="st">&quot;Female&quot;</span>, <span class="st">&quot;AgeFilled&quot;</span>, <span class="st">&quot;Class2&quot;</span>, <span class="st">&quot;Class3&quot;</span>]</span>
+<span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a>extra_features <span class="op">=</span> [<span class="st">&quot;FamilyCount&quot;</span>]  <span class="co"># 前回の仮説に合わせる</span></span>
+<span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a>choices <span class="op">=</span> [<span class="st">&quot;Fare10&quot;</span>, <span class="st">&quot;FamilyCount&quot;</span>, <span class="st">&quot;Alone&quot;</span>, <span class="st">&quot;Child&quot;</span>, <span class="st">&quot;EmbarkedCount&quot;</span>]</span>
+<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> extra_features <span class="kw">and</span> <span class="bu">set</span>(extra_features) <span class="op">&lt;=</span> <span class="bu">set</span>(choices)</span>
+<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a>selected_features <span class="op">=</span> base_features <span class="op">+</span> extra_features</span>
+<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> <span class="bu">len</span>(<span class="bu">set</span>(selected_features)) <span class="op">==</span> <span class="bu">len</span>(selected_features)</span>
+<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a>X_train <span class="op">=</span> make_features(train)[selected_features]</span>
+<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a>X_test <span class="op">=</span> make_features(test)[selected_features]</span>
+<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a>y <span class="op">=</span> train[<span class="st">&quot;Survived&quot;</span>].astype(<span class="bu">int</span>)</span>
+<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> X_train.columns.equals(X_test.columns)</span>
+<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> np.isfinite(X_train.to_numpy()).<span class="bu">all</span>()</span>
+<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> np.isfinite(X_test.to_numpy()).<span class="bu">all</span>()</span>
+<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">&quot;説明変数:&quot;</span>, selected_features)</span>
+<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">&quot;年齢補完方法:&quot;</span>, AGE_IMPUTATION, <span class="st">&quot;運賃の補完値:&quot;</span>, fare_median)</span>
+<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a>display(X_test.head())</span></code></pre></div>
 <h2
 id="重回帰係数から予測値そして01へ">3．重回帰：係数から予測値、そして0・1へ</h2>
 <p>前回の重回帰（線形確率モデル）をtrain全体で再現します。各乗客の予測値は「切片＋各係数×その乗客の説明変数」の合計です。例えば切片0.2、Femaleの係数0.5、Ageの係数−0.003だけの架空のモデルなら、30歳の女性は

@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ja" xml:lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc 3.14" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>タイタニック：家族候補を使った年齢補完</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    span.smallcaps{font-variant: small-caps;}
+    em, em em em, em em em em em {
+      font-style: italic;
+    }
+    em em, em em em em {
+      font-style: normal;
+    }
+    div.columns{display: flex; gap: 1.5em;}
+    div.column{flex: auto;}
+    @media screen {
+    div.columns{gap: min(4vw, 1.5em);}
+    div.column{overflow-x: auto;}
+    }
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    /* CSS for syntax highlighting */
+    html { -webkit-text-size-adjust: 100%; }
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+    @media print {
+      html {
+        color-scheme: light only;
+      }
+      html, body, pre, code {
+        background-color: transparent;
+      }
+      body, a, a:visited, blockquote {
+        color: black;
+      }
+      pre, code {
+        padding: 0;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }  </style>
+  <link rel="stylesheet" href="../materials/titanic70/style.css" />
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">タイタニック：家族候補を使った年齢補完</h1>
+</header>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#単独乗船と家族候補を使った年齢補完"
+id="toc-単独乗船と家族候補を使った年齢補完">1．単独乗船と家族候補を使った年齢補完</a>
+<ul>
+<li><a href="#aloneに関する確認"
+id="toc-aloneに関する確認">Aloneに関する確認</a></li>
+</ul></li>
+<li><a href="#家族候補の判定とid"
+id="toc-家族候補の判定とid">2．家族候補の判定とID</a>
+<ul>
+<li><a href="#trainとtestの取り扱い"
+id="toc-trainとtestの取り扱い">trainとtestの取り扱い</a></li>
+</ul></li>
+<li><a href="#親子の年齢をそのまま平均しない"
+id="toc-親子の年齢をそのまま平均しない">3．親子の年齢をそのまま平均しない</a></li>
+<li><a href="#精度検証分かっている年齢を隠す"
+id="toc-精度検証分かっている年齢を隠す">4．精度検証：分かっている年齢を隠す</a>
+<ul>
+<li><a href="#実行結果標準kaggleデータseed55"
+id="toc-実行結果標準kaggleデータseed55">実行結果（標準Kaggleデータ、seed=55）</a></li>
+</ul></li>
+<li><a href="#生存予測コードで使う"
+id="toc-生存予測コードで使う">5．生存予測コードで使う</a>
+<ul>
+<li><a href="#演習" id="toc-演習">演習</a></li>
+<li><a href="#参考" id="toc-参考">参考</a></li>
+</ul></li>
+</ul>
+</nav>
+<p><a href="titanic-prediction.html">予測・Kaggle提出教材へ</a></p>
+<p><a href="../materials/titanic-age/titanic_age_exercise.ipynb"
+download="titanic_age_exercise.ipynb">年齢補完ノートブック</a> ／ <a
+href="../materials/titanic-age/titanic_age.py"
+download="titanic_age.py">必須：年齢補完モジュール</a> ／ <a
+href="../materials/titanic-age/age_validation_summary.csv"
+download="age_validation_summary.csv">検証結果CSV</a></p>
+<h2
+id="単独乗船と家族候補を使った年齢補完">1．単独乗船と家族候補を使った年齢補完</h2>
+<p>この発展演習では、欠損年齢を次の順に補完します。生存予測用のtrain/testは変更しません。<strong>年齢補完の検証だけ</strong>、trainの既知年齢を5分割して隠します。</p>
+<ol type="1">
+<li><code>SibSp + Parch == 0</code>ならAlone。同じAloneの既知年齢の中央値で補完。</li>
+<li>Aloneでなければ、姓名・客室・チケット・乗船港・クラスを使って家族候補IDを作成。</li>
+<li>家族内に既知年齢があれば、敬称などによる基準年齢からのずれを利用して予測。</li>
+<li>家族を特定できない場合・家族全員の年齢が不明の場合は、敬称・性別・クラスの基準年齢で補完。</li>
+</ol>
+<p><strong>準備：</strong> このノートブックと
+<code>titanic_age.py</code>
+を前回のtitanic70フォルダに保存します。<code>data/train.csv</code>と<code>data/test.csv</code>、前回のpyproject.tomlを使います。VS
+Codeでtitanic70フォルダを開き、Jupyterのカーネルをその.venvに指定してください。</p>
+<h3 id="aloneに関する確認">Aloneに関する確認</h3>
+<p>Aloneは「記録上、同乗する兄弟姉妹・配偶者・親・子がいない」の意味であり、同行者が一切いないことや成人であることを保証しません。trainの既知年齢では404人中6人（約1.5%）が16歳未満でした。欠損者でも同じ割合とは限りません。子どもの可能性を0に固定する処理は行いません。</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pathlib <span class="im">import</span> Path</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pandas <span class="im">as</span> pd</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> display</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> titanic_age <span class="im">import</span> family_candidates, validate_imputation, prepare_ages</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>train <span class="op">=</span> pd.read_csv(<span class="st">&quot;data/train.csv&quot;</span>)</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>test <span class="op">=</span> pd.read_csv(<span class="st">&quot;data/test.csv&quot;</span>)</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>OUT <span class="op">=</span> Path(<span class="st">&quot;outputs&quot;</span>)</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>OUT.mkdir(exist_ok<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>known_alone <span class="op">=</span> train.loc[(train[<span class="st">&quot;SibSp&quot;</span>] <span class="op">+</span> train[<span class="st">&quot;Parch&quot;</span>]).eq(<span class="dv">0</span>), <span class="st">&quot;Age&quot;</span>].dropna()</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">&quot;単独乗船者：既知年齢数&quot;</span>, <span class="bu">len</span>(known_alone), <span class="st">&quot;16歳未満&quot;</span>, <span class="bu">int</span>((known_alone <span class="op">&lt;</span> <span class="dv">16</span>).<span class="bu">sum</span>()))</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">&quot;単独乗船者の年齢中央値:&quot;</span>, known_alone.median())</span></code></pre></div>
+<h2 id="家族候補の判定とid">2．家族候補の判定とID</h2>
+<p>姓はNameのカンマより前を正規化して使います。年齢やSurvivedは家族判定に使いません。</p>
+<p><strong>両者がAloneでなく、客室クラスと既知の乗船港が一致</strong>することを前提に、以下のいずれかを満たす2人を結びます。</p>
+<p>|一致する属性|判定根拠|
+|姓＋チケット番号|同姓で同じチケットの家族候補|
+|姓＋少なくとも1つの客室番号|同姓で同室の家族候補|
+|チケット番号＋少なくとも1つの客室番号|姓の異なる家族も拾うための候補|</p>
+<p>姓・乗船港の一致だけでは家族としません。欠損同士の一致も根拠にしません。<code>F G73</code>など解釈の必要な表記は、この簡易版では客室照合に使いません。<code>C23 C25 C27</code>のように客室番号が明確に並ぶ場合は、番号の集合として扱います。</p>
+<p>結びついた人々をグループにし、最小PassengerIdから<code>F0002</code>のようなIDを作ります。ただし、連鎖してできたグループの人数が、どれか1人の<code>SibSp + Parch + 1</code>を超えた場合は、グループ全体を<code>ambiguous_size</code>として採用しません。家族が別のチケット・別室・別港に分かれる場合などは取りこぼします。</p>
+<p>これは<strong>家族らしさの判定ルールであり、確認済みの血縁関係でも、確率の推定値でもありません</strong>。同じチケット・部屋の友人などを誤って結ぶ可能性は残ります。<code>family_edges.csv</code>に判定根拠と採用状況を保存します。</p>
+<h3 id="trainとtestの取り扱い">trainとtestの取り扱い</h3>
+<p>家族IDの照合に限り、trainとtestの属性を合わせて使います（この固定された乗客名簿に対する処理）。年齢補完の中央値・基準年齢・家族の既知年齢には、<strong>trainの観測年齢だけ</strong>を使用します。testの観測年齢は元の値のまま保持しますが、他の人の年齢を予測する材料にはしません。Survivedはどの段階でも参照しません。</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>families, edges <span class="op">=</span> family_candidates(train, test)</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">&quot;家族候補のグループ数:&quot;</span>, families[<span class="st">&quot;FamilyID&quot;</span>].nunique())</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>display(families[<span class="st">&quot;FamilyStatus&quot;</span>].value_counts())</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>display(families.loc[families[<span class="st">&quot;FamilyID&quot;</span>].notna(),</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    [<span class="st">&quot;PassengerId&quot;</span>, <span class="st">&quot;Name&quot;</span>, <span class="st">&quot;Pclass&quot;</span>, <span class="st">&quot;Embarked&quot;</span>, <span class="st">&quot;FamilySize&quot;</span>, <span class="st">&quot;FamilyID&quot;</span>]].head(<span class="dv">20</span>))</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>edges.to_csv(OUT <span class="op">/</span> <span class="st">&quot;family_edges.csv&quot;</span>, index<span class="op">=</span><span class="va">False</span>)</span></code></pre></div>
+<h2
+id="親子の年齢をそのまま平均しない">3．親子の年齢をそのまま平均しない</h2>
+<p>まず、敬称（Title）・性別・客室クラスごとに既知年齢の中央値を作り、乗客の<strong>基準年齢</strong>とします。各集計に5人以上の観測がない場合は、敬称＋性別
+→ 性別 →
+全体の順に戻ります。Masterは少年の手がかりになりますが、Missには成人も含まれ、敬称だけで親子関係は確定できません。</p>
+<p>家族メンバーjの「観測年齢 −
+j自身の基準年齢」を平均し、欠損者i自身の基準年齢を補正します。</p>
+<pre class="text"><code>補完年齢_i = 基準年齢_i + n / (n + 2) × 家族の年齢差の平均
+年齢差_j   = 観測年齢_j − 基準年齢_j
+n          = 参照できる家族メンバーの人数</code></pre>
+<p>例えば、家族の少年が8歳・少年の基準が5歳、年齢不明の成人女性の基準が35歳なら、既知メンバーが1人の場合、<code>35 + 1/3 × (8 − 5) = 36歳</code>とします。<strong>これは計算方法を説明する架空の例です。</strong>
+親の年齢を子の8歳で直接埋めることはありません。</p>
+<p>係数<code>n / (n + 2)</code>は、少数の家族だけで大きく補正しすぎないための固定ルールです。家族に共通の「基準からの年齢差」があるという仮定に基づくヒューリスティックで、実際の親子関係や年齢差を特定するモデルではありません。予測は0〜100歳の範囲に制限します。</p>
+<p><strong>補完した年齢を次の補完の材料にはしません。</strong>
+同じ家族で複数人が欠損していても、参照するのは元から観測されたtrainの年齢だけです。既知の年齢は変更しません。家族情報が使えないときは基準年齢に戻し、Aloneなら単独乗船者の中央値を優先します。</p>
+<div class="sourceCode" id="cb4"><pre
+class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>enriched, edges <span class="op">=</span> prepare_ages(train, test)</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>columns <span class="op">=</span> [<span class="st">&quot;PassengerId&quot;</span>, <span class="st">&quot;FamilyID&quot;</span>, <span class="st">&quot;FamilyStatus&quot;</span>, <span class="st">&quot;Alone&quot;</span>, <span class="st">&quot;Title&quot;</span>,</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>           <span class="st">&quot;Age&quot;</span>, <span class="st">&quot;AgeFilled&quot;</span>, <span class="st">&quot;AgeImputed&quot;</span>, <span class="st">&quot;AgeMethod&quot;</span>, <span class="st">&quot;AgeDonorIDs&quot;</span>]</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>display(enriched.loc[enriched[<span class="st">&quot;AgeImputed&quot;</span>].eq(<span class="dv">1</span>), columns].head(<span class="dv">20</span>))</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>display(enriched[<span class="st">&quot;AgeMethod&quot;</span>].value_counts())</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>enriched[columns].to_csv(OUT <span class="op">/</span> <span class="st">&quot;age_imputation_audit.csv&quot;</span>, index<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="co"># 既知年齢は保持し、すべての乗客に数値が入ることを確認</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>known <span class="op">=</span> enriched[<span class="st">&quot;Age&quot;</span>].notna()</span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> np.array_equal(enriched.loc[known, <span class="st">&quot;Age&quot;</span>], enriched.loc[known, <span class="st">&quot;AgeFilled&quot;</span>])</span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> enriched[<span class="st">&quot;AgeFilled&quot;</span>].notna().<span class="bu">all</span>()</span></code></pre></div>
+<h2
+id="精度検証分かっている年齢を隠す">4．精度検証：分かっている年齢を隠す</h2>
+<p>trainで年齢が観測されている714人を5分割し、毎回約20%の年齢を欠損にして予測します（乱数seed=55）。各人は1回ずつ評価対象になります。<strong>中央値・基準年齢・家族内の年齢差は、隠した後にすべて計算し直します。</strong>
+隠した本人の年齢や、同時に隠した家族の年齢を使ってはいけません。</p>
+<table>
+<thead>
+<tr>
+<th>方法名</th>
+<th>方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>global</td>
+<td>全体中央値</td>
+</tr>
+<tr>
+<td>alone</td>
+<td>Aloneだけ単独乗船者中央値、その他は全体中央値</td>
+</tr>
+<tr>
+<td>title</td>
+<td>Alone中央値＋非Aloneは敬称・性別・クラスの基準年齢</td>
+</tr>
+<tr>
+<td>family</td>
+<td>titleに家族内の年齢差による補正を加える</td>
+</tr>
+</tbody>
+</table>
+<p>MAEは平均絶対誤差（歳）、RMSEは二乗平均平方根誤差（歳）で、どちらも小さいほど良好です。全体だけでなく、Alone・非Alone・16歳未満・家族候補に分けた結果も出力します。</p>
+<h3
+id="実行結果標準kaggleデータseed55">実行結果（標準Kaggleデータ、seed=55）</h3>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th style="text-align: right;">MAE（歳）</th>
+<th style="text-align: right;">RMSE（歳）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>global</td>
+<td style="text-align: right;">11.25</td>
+<td style="text-align: right;">14.61</td>
+</tr>
+<tr>
+<td>alone</td>
+<td style="text-align: right;">11.23</td>
+<td style="text-align: right;">14.42</td>
+</tr>
+<tr>
+<td>title</td>
+<td style="text-align: right;">9.40</td>
+<td style="text-align: right;">12.39</td>
+</tr>
+<tr>
+<td>family</td>
+<td style="text-align: right;">9.35</td>
+<td style="text-align: right;">12.33</td>
+</tr>
+</tbody>
+</table>
+<p><strong>この検証での改善の大部分は敬称などの情報によるものです。</strong>
+家族補正の上乗せはMAEで約0.04歳と小さく、統計的な優位性を確認したものではありません。単独乗船者中央値だけの改善も小さい結果でした。</p>
+<p>本番の欠損263人（train177人＋test86人）のうち、家族の観測年齢で補正できたのは8人でした。200人はAlone中央値、55人は基準年齢に戻っています。元の欠損は家族全員に生じる場合もあり、ランダムに隠した年齢より難しい可能性があります。</p>
+<p>これは<strong>観測された年齢をランダムに隠す検証</strong>です。元から年齢不詳の人でも同じ誤差になる保証はなく、生存予測のKaggleスコア向上を示すものでもありません。検証結果を見て何度もルールを調整すると過適合するので、方法変更時は検証条件と変更理由を記録してください。</p>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>summary, detail <span class="op">=</span> validate_imputation(train, families, seed<span class="op">=</span><span class="dv">55</span>)</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>display(summary.<span class="bu">round</span>(<span class="dv">3</span>))</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>summary.to_csv(OUT <span class="op">/</span> <span class="st">&quot;age_validation_summary.csv&quot;</span>, index<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>detail.to_csv(OUT <span class="op">/</span> <span class="st">&quot;age_validation_detail.csv&quot;</span>, index<span class="op">=</span><span class="va">False</span>)</span></code></pre></div>
+<h2 id="生存予測コードで使う">5．生存予測コードで使う</h2>
+<p>更新した<a
+href="titanic-prediction.html">予測・Kaggle提出教材</a>では、<code>AGE_IMPUTATION = "family"</code>を既定としています。同じフォルダに<code>titanic_age.py</code>も置いてから、予測ノートブックを先頭から実行してください。以前の補完に戻すときは<code>AGE_IMPUTATION = "median"</code>とします。</p>
+<p><code>AgeFilled</code>だけでなく、補完後の年齢から作る<code>Child</code>も変化します。<code>FamilyID</code>はグループを識別するラベルであり、番号の大小に意味がないため、そのまま回帰の説明変数には入れません。<code>AgeImputed</code>と<code>AgeMethod</code>は監査CSVに残します。</p>
+<h3 id="演習">演習</h3>
+<ul>
+<li>家族候補を1組選び、結び付けの根拠を確認してください。</li>
+<li><code>family_adjusted</code>となった乗客を1人選び、<code>AgeDonorIDs</code>の観測年齢と基準年齢から補完値を再計算してください。</li>
+<li>titleとfamilyの差から、家族情報がどの程度寄与したと言えますか。</li>
+<li>年齢が家族全員で欠損する場合、この方法で何ができ、何ができませんか。</li>
+</ul>
+<h3 id="参考">参考</h3>
+<ul>
+<li><a href="https://www.kaggle.com/competitions/titanic/data">Kaggle
+Titanic：データの定義</a></li>
+<li><a
+href="https://scikit-learn.org/stable/modules/impute.html">scikit-learn：欠損値の補完</a></li>
+</ul>
+<p>家族判定ルールと年齢差の補正式はこの演習用に設計したもので、上記資料が同じアルゴリズムを推奨しているという意味ではありません。</p>
+</body>
+</html>
