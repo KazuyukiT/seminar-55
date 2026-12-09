@@ -9,9 +9,9 @@ lang: ja
 
 **続編演習｜40〜50分｜VS Code・Jupyter・uv・Python**
 
-[学生用ノートブックをダウンロード](../materials/titanic-prediction/titanic_predict.ipynb) ／ [Pythonコードをダウンロード](../materials/titanic-prediction/titanic_predict.py) ／ [環境設定 pyproject.toml](../materials/titanic70/pyproject.toml)
+[学生用ノートブックをダウンロード](../materials/titanic-prediction/titanic_predict.ipynb){download="titanic_predict.ipynb"} ／ [Pythonコードをダウンロード](../materials/titanic-prediction/titanic_predict.py){download="titanic_predict.py"} ／ [環境設定 pyproject.toml](../materials/titanic70/pyproject.toml){download="pyproject.toml"}
 
-ノートブックがブラウザ内で表示される場合は、リンクを右クリックして保存してください。拡張子は `.ipynb` のままにします。
+上の教材リンクをクリックするとファイルをダウンロードできます。保存時はファイル名と拡張子を変更せず、前回のtitanic70フォルダに置いてください。
 
 ## 1．準備：今回のゴール
 前回の[タイタニック分析演習](titanic.html)に続き、test.csvの乗客を予測してKaggleで結果を確認します。目安は40〜50分です。追加のデータ分割はせず、train.csv全体で学習します。
