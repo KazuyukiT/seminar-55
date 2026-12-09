@@ -57,9 +57,24 @@ print("train:", train.shape, "test:", test.shape)
 前回と同じ変数名を使います。`extra_features` を前回の仮説に合わせて変更してください。例はFamilyCountです。Childは補完後の年齢が16歳未満かどうかで作るため、欠損者の実際の年齢区分ではありません。
 
 
+### 追加候補：同じ乗船港から乗った人数（EmbarkedCount）
+
+`Embarked`は乗船港（C＝Cherbourg、Q＝Queenstown、S＝Southampton）です。`value_counts()`でtrain内の港別人数を集計し、`map()`で各乗客に対応する人数を付けます。これは**trainに含まれる同じ港の人数（trainの乗客自身を含む）**であり、当時の全乗客数や同じ家族・グループの人数ではありません。
+
+下の関数内で`EmbarkedCount`を作成しています。使う場合は`extra_features = ["EmbarkedCount"]`に変更し、それ以降のセルを再実行してください。FamilyCountと両方使う場合は`["FamilyCount", "EmbarkedCount"]`とします。trainで作った対応表をtestにも適用し、testで人数を数え直しません。
+
+乗船港が欠損している場合やtrainにない港の場合は、ここでは「対応する既知の人数なし」を表す0を入れます。港の実際の乗客数が0という意味ではありません。欠損を1つの実在する港とみなして、その人数を集計することも避けます。
+
+**仮説の例：** 多くの乗客が乗った港の乗客ほど、生存しにくかったのではないか。OLS係数は、他の説明変数が同じ場合の「港別人数が1人多いときの予測値の差」です。ただし人数は港ごとに一定で、港の違いを人数に置き換えた変数でもあります。人数の因果効果とは解釈できません。また、港ダミーとは異なり、OLSでは人数に対する直線的な関係を仮定します。
+
 ```python
 age_median = train["Age"].median()
 fare_median = train["Fare"].median()
+
+# trainで乗船港別の人数を集計（欠損港は集計しない）
+embarked_counts = train["Embarked"].value_counts(dropna=True)
+display(embarked_counts.rename_axis("Embarked").rename("EmbarkedCount").to_frame())
+
 
 def make_features(df):
     assert df["Sex"].isin(["female", "male"]).all()
@@ -73,11 +88,12 @@ def make_features(df):
     out["FamilyCount"] = df["SibSp"] + df["Parch"]
     out["Alone"] = (out["FamilyCount"] == 0).astype(int)
     out["Child"] = (out["AgeFilled"] < 16).astype(int)
+    out["EmbarkedCount"] = df["Embarked"].map(embarked_counts).fillna(0)
     return out.astype(float)
 
 base_features = ["Female", "AgeFilled", "Class2", "Class3"]
 extra_features = ["FamilyCount"]  # 前回の仮説に合わせる
-choices = ["Fare10", "FamilyCount", "Alone", "Child"]
+choices = ["Fare10", "FamilyCount", "Alone", "Child", "EmbarkedCount"]
 assert extra_features and set(extra_features) <= set(choices)
 selected_features = base_features + extra_features
 assert len(set(selected_features)) == len(selected_features)
