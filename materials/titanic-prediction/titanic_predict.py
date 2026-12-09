@@ -25,6 +25,11 @@ print("train:", train.shape, "test:", test.shape)
 age_median = train["Age"].median()
 fare_median = train["Fare"].median()
 
+# trainで乗船港別の人数を集計（欠損港は集計しない）
+embarked_counts = train["Embarked"].value_counts(dropna=True)
+display(embarked_counts.rename_axis("Embarked").rename("EmbarkedCount").to_frame())
+
+
 def make_features(df):
     assert df["Sex"].isin(["female", "male"]).all()
     assert df["Pclass"].isin([1, 2, 3]).all()
@@ -37,11 +42,12 @@ def make_features(df):
     out["FamilyCount"] = df["SibSp"] + df["Parch"]
     out["Alone"] = (out["FamilyCount"] == 0).astype(int)
     out["Child"] = (out["AgeFilled"] < 16).astype(int)
+    out["EmbarkedCount"] = df["Embarked"].map(embarked_counts).fillna(0)
     return out.astype(float)
 
 base_features = ["Female", "AgeFilled", "Class2", "Class3"]
 extra_features = ["FamilyCount"]  # 前回の仮説に合わせる
-choices = ["Fare10", "FamilyCount", "Alone", "Child"]
+choices = ["Fare10", "FamilyCount", "Alone", "Child", "EmbarkedCount"]
 assert extra_features and set(extra_features) <= set(choices)
 selected_features = base_features + extra_features
 assert len(set(selected_features)) == len(selected_features)
