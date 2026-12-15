@@ -26,3 +26,7 @@ GitHub Pagesはgh-pagesブランチのルートを配信します。更新時は
 ## 授業担当者向けメモ
 
 Gitのメールを設定する前にGitHubのnoreplyアドレスを取得できるよう、アカウント作成をGit初期設定より先に配置しています。Educationの審査完了は授業内の必須条件にせず、申請状態を記録します。管理PC・未対応OS・証明書不足の学生にはサブゼミで個別対応してください。
+
+## 55期の教材ナビゲーション
+
+GitHub Pages は gh-pages のルートから公開。portal.html が公開用 index.html。Quarto を再生成するときは、生成された index.html を intro.html として配置し、portal.html を index.html にコピーする。materials/kaggle/ はそのまま同じ階層に配置する。CSV は各自 Kaggle から取得する。

@@ -3,7 +3,7 @@ title: "タイタニック：家族候補を使った年齢補完"
 lang: ja
 ---
 
-[予測・Kaggle提出教材へ](titanic-prediction.html)
+[55期ゼミ 教材一覧へ](../index.html) ／ [予測・Kaggle提出教材へ](titanic-prediction.html)
 
 [年齢補完ノートブック](../materials/titanic-age/titanic_age_exercise.ipynb){download="titanic_age_exercise.ipynb"} ／ [必須：年齢補完モジュール](../materials/titanic-age/titanic_age.py){download="titanic_age.py"} ／ [検証結果CSV](../materials/titanic-age/age_validation_summary.csv){download="age_validation_summary.csv"}
 

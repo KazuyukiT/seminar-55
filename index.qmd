@@ -32,3 +32,7 @@
 
 
 - [タイタニック：予測値の計算とKaggleでの評価](lesson/titanic-prediction.qmd)
+
+- [タイタニック：家族候補を使った年齢補完](lesson/titanic-age.qmd)
+- [Kaggle データセット選び](materials/kaggle/index.html)
+- [分析手順書と学生用ノートブック](materials/kaggle/guide.html)
